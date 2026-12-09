@@ -11,22 +11,22 @@ todos: criar-dataset criar-dataset treinar-regressao-linear treinar-randomforest
 # Geração da base de dados
 criar-dataset:
 	@echo "Gerando base de dados..."
-	python3 src/data/make_dataset.py
+	uv run python src/data/make_dataset.py
 
 # Regressão Linear
 treinar-regressao-linear:
 	@echo "Executando treinamento: Regressão Linear..."
-	python3 $(SCRIPTS)/train_mult_linear.py
+	uv run python $(SCRIPTS)/train_mult_linear.py
 
 # Random Forest
 treinar-randomforest:
 	@echo "Executando treinamento: Random Forest..."
-	python3 $(SCRIPTS)/train_random_forest.py
+	uv run python $(SCRIPTS)/train_random_forest.py
 
 # XGBoost
 treinar-xgboost:
 	@echo "Executando treinamento: XGBoost..."
-	python3 $(SCRIPTS)/train_xgboost.py
+	uv run python $(SCRIPTS)/train_xgboost.py
 
 # Limpar arquivos de relatório e modelos
 limpar:
@@ -37,7 +37,7 @@ limpar:
 # Predição manual com modelo treinado
 prever-manual:
 	@echo "Executando predição manual..."
-	python3 src/predict/predict_manual.py \
+	uv run python src/predict/predict_manual.py \
 		--modelo $(modelo) \
 		--pressao $(pressao) \
 		--velocidade $(velocidade) \
@@ -48,4 +48,4 @@ prever-manual:
 # Exemplo: make prever-batch MODELO=xgboost ARQUIVO=exemplo.csv
 prever-batch:
 	@echo "Executando predição em lote com arquivo: $(ARQUIVO) usando modelo: $(MODELO)..."
-	python3 src/predict/predict_batch.py --modelo $(MODELO) --arquivo $(ARQUIVO)
+	uv run python src/predict/predict_batch.py --modelo $(MODELO) --arquivo $(ARQUIVO)
