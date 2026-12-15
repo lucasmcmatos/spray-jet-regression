@@ -9,6 +9,8 @@ PROCESSED_DATA_DIR = os.path.join(DATA_DIR, "processed")                        
 
 LINE_PATTERN = re.compile(r"^(?:Imported )?Line (\d+)")     # Cabeçalho do bloco: "Line 1" ou "Imported Line 1"
 DATA_PATTERN = re.compile(r"^\d,\d{2}E[+-]\d{2};")          # Linha de dado: começa com número em notação científica (ex.: 5,00E-04;)
+PA_PER_ATM = 101325                                         # 1 atm = 101325 Pa
+
 
 def read_blocks(file_path):
     blocks = {}                                             # {número da Line: lista de linhas, cada uma com as colunas A a E em texto}
@@ -37,6 +39,15 @@ def extract_diameter_from_filename(file_name):
 
     return ((int(dgt1) * 10 + int(dgt2))/10000)             # Calcula o diâmetro a partir dos dígitos extraídos
 
+def read_pressure_unit(file_path):
+    with open(file_path, encoding="iso-8859-1") as f:
+        for text in f:
+            match = re.search(r"Pressure \[ (\w+) \]", text)    # Lê a unidade no rótulo: "Pressure [ atm ]" ou "Pressure [ Pa ]"
+            if match:
+                return match.group(1)
+
+    raise ValueError(f"Unidade de pressão não encontrada em {file_path}")
+
 def convert_rows(rows):
     valid_rows = []                                         # Só linhas completas, com valores numéricos
 
@@ -57,12 +68,18 @@ def create_database():
             diameter = extract_diameter_from_filename(file_name)        # D inicial (m), vindo do nome do arquivo
             simulation = os.path.splitext(file_name)[0]                 # Identificador da simulação: "d2_8"
             blocks = read_blocks(file_path)                             # Separa o arquivo em blocos (Lines)
+            unit = read_pressure_unit(file_path)                        # "atm" ou "Pa"
+
+            if unit not in ("atm", "Pa"):                               # Unidade nova: para em vez de misturar sem avisar
+                raise ValueError(f"Unidade de pressão desconhecida em {file_name}: {unit}")
 
             for rows in blocks.values():
-                for x, y, z, pressure, velocity in convert_rows(rows):
-                    all_rows.append([simulation, diameter, x, y, z, pressure, velocity])
+                for x, y, _, pressure, velocity in convert_rows(rows):  # "_" = Z, descartado (Y = r)
+                    if unit == "Pa":
+                        pressure = pressure / PA_PER_ATM                # Deixa tudo em atm
+                    all_rows.append([simulation, diameter, x, y, pressure, velocity])
 
-    df = pd.DataFrame(all_rows, columns=["simulation", "D_in", "X", "Y", "Z", "Pressure", "Velocity"])
+    df = pd.DataFrame(all_rows, columns=["simulation", "D_in", "X", "Y", "Pressure", "Velocity"])
 
     os.makedirs(PROCESSED_DATA_DIR, exist_ok=True)                      # Cria data/processed se não existir
     df.to_csv(os.path.join(PROCESSED_DATA_DIR, "database.csv"), index=False)
