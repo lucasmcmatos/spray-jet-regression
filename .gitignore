@@ -20,5 +20,15 @@ __pycache__/
 *.pyc
 .ipynb_checkpoints/
 
+.pytest_cache/
+
 # Logs e outputs locais
 logs/
+
+# Arquivos de ferramentas de IA (uso local)
+CLAUDE.md
+CLAUDE.local.md
+.claude/
+
+# Cópias do Windows (Zone.Identifier)
+*Zone.Identifier
