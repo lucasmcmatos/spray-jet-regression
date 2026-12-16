@@ -3,9 +3,11 @@ from itertools import combinations
 import numpy as np
 import pandas as pd
 from sklearn.model_selection import GroupKFold, cross_val_predict
+from sklearn.preprocessing import PolynomialFeatures
 from sklearn.metrics import mean_squared_error, mean_absolute_error, r2_score
 
-N_SPLITS = 6    # 36 simulações / 6 = 6 simulações em cada fold de teste
+N_SPLITS = 6        # 36 simulações / 6 = 6 simulações em cada fold de teste
+MAX_TERMS = 500     # teto de termos do polinômio: candidatos maiores não entram na busca (custo e risco de decorar)
 
 
 def evaluate_grouped(model, X, y, groups, n_splits=N_SPLITS):
@@ -68,3 +70,26 @@ def search_sweep(sweep_fn, configs, X, y, groups, n_splits=N_SPLITS):
                 "R2": r2_score(y, pred), "R2_fold_std": np.std(fold_r2),
             })
     return pd.DataFrame(rows).sort_values("RMSE").reset_index(drop=True)
+
+
+def n_terms(n_features, degree):
+    """Quantos termos o polinômio gera (sem o termo constante)."""
+    return PolynomialFeatures(degree, include_bias=False).fit(np.zeros((1, n_features))).n_output_features_
+
+
+def candidate_grid(features, degrees, max_terms=MAX_TERMS):
+    """Pares (entradas, grau) da busca: todos os subconjuntos de entradas e graus, limitados pelo nº de termos."""
+    return [(f, d) for f in feature_subsets(features) for d in degrees if n_terms(len(f), d) <= max_terms]
+
+
+def report(results, chosen, title, scale=1.0, unit="", tol=0.01):
+    """Imprime os 10 melhores candidatos e o escolhido. `scale` converte RMSE e MAE para a unidade de leitura (ex.: m -> mm)."""
+    show = results.drop(columns="max_components", errors="ignore").copy()
+    show[["RMSE", "MAE"]] *= scale
+    print(f"{title} | validação agrupada | RMSE e MAE em {unit} | 10 melhores de {len(results)}")
+    print(show.head(10).round(4).to_string())
+    parts = [chosen.features, f"grau {chosen.degree}"]
+    if "n_components" in chosen:
+        parts.append(f"{chosen.n_components} componentes")
+    print(f"\nEscolhido (mais simples até {tol:.0%} do melhor RMSE): {' | '.join(parts)} | "
+          f"RMSE {chosen.RMSE * scale:.4f} {unit} | R² {chosen.R2:.4f}")

@@ -4,9 +4,9 @@ from sklearn.linear_model import LinearRegression
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import PolynomialFeatures, StandardScaler
 
-from src.data.build_model_tables import load_database, build_diameter_table
-from src.model.common import feature_subsets, search_sweep, pick_simplest
-from src.model.train_mlr import DIAMETER_FEATURES, DIAMETER_TARGET, DEGREES
+from src.data.build_model_tables import load_database, build_diameter_table, build_velocity_table
+from src.model.common import candidate_grid, n_terms, search_sweep, pick_simplest, report, MAX_TERMS
+from src.model.train_mlr import DIAMETER_FEATURES, DIAMETER_TARGET, VELOCITY_FEATURES, VELOCITY_TARGET, DEGREES
 
 
 def build_pcr(degree, n_components):
@@ -29,25 +29,25 @@ def pcr_sweep(X_train, y_train, X_test, degree, max_components):
     return y_mean + np.cumsum(scores_test * beta, axis=1)       # soma acumulada = predição com 1, 2, ... componentes
 
 
-def n_terms(n_features, degree):
-    return PolynomialFeatures(degree, include_bias=False).fit(np.zeros((1, n_features))).n_output_features_
+def search_model(table, features, target, title, scale, unit, tol=0.01):
+    configs = [{"features": f, "degree": d, "max_components": n_terms(len(f), d)}
+               for f, d in candidate_grid(features, DEGREES, MAX_TERMS)]
+    results = search_sweep(pcr_sweep, configs, table, table[target], table.simulation)
+    chosen = pick_simplest(results, ["n_features", "degree", "n_components"], tol)
+    report(results, chosen, title, scale, unit, tol)
+    return results, chosen
 
 
 def search_diameter(tol=0.01):
     table = build_diameter_table(load_database())
-    configs = [{"features": f, "degree": d, "max_components": n_terms(len(f), d)}
-               for f in feature_subsets(DIAMETER_FEATURES) for d in DEGREES]
-    results = search_sweep(pcr_sweep, configs, table, table[DIAMETER_TARGET], table.simulation)
-    chosen = pick_simplest(results, ["n_features", "degree", "n_components"], tol)
+    return search_model(table, DIAMETER_FEATURES, DIAMETER_TARGET, "Modelo A (diâmetro) | PCR", 1000, "mm", tol)
 
-    show = results.drop(columns="max_components")
-    show[["RMSE", "MAE"]] *= 1000                               # diâmetro em mm
-    print("Modelo A (diâmetro) | PCR | validação agrupada | RMSE e MAE em mm | 10 melhores de", len(results))
-    print(show.head(10).round(4).to_string())
-    print(f"\nEscolhido (mais simples até {tol:.0%} do melhor RMSE): {chosen.features} | grau {chosen.degree} | "
-          f"{chosen.n_components} componentes | RMSE {chosen.RMSE * 1000:.3f} mm | R² {chosen.R2:.4f}")
-    return results, chosen
+
+def search_velocity(tol=0.01):
+    table = build_velocity_table(load_database())
+    return search_model(table, VELOCITY_FEATURES, VELOCITY_TARGET, "Modelo B (velocidade) | PCR", 1, "log10(m/s)", tol)
 
 
 if __name__ == "__main__":
-    search_diameter()
+    import sys
+    (search_velocity if "velocity" in sys.argv[1:] else search_diameter)()

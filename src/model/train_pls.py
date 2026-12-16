@@ -3,10 +3,9 @@ from sklearn.cross_decomposition import PLSRegression
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import PolynomialFeatures, StandardScaler
 
-from src.data.build_model_tables import load_database, build_diameter_table
-from src.model.common import feature_subsets, search_sweep, pick_simplest
-from src.model.train_mlr import DIAMETER_FEATURES, DIAMETER_TARGET, DEGREES
-from src.model.train_pcr import n_terms
+from src.data.build_model_tables import load_database, build_diameter_table, build_velocity_table
+from src.model.common import candidate_grid, n_terms, search_sweep, pick_simplest, report, MAX_TERMS
+from src.model.train_mlr import DIAMETER_FEATURES, DIAMETER_TARGET, VELOCITY_FEATURES, VELOCITY_TARGET, DEGREES
 
 MAX_COMPONENTS = 100        # teto de componentes latentes testados (para os polinômios de muitos termos)
 
@@ -32,21 +31,25 @@ def pls_sweep(X_train, y_train, X_test, degree, max_components):
     return np.column_stack(preds)
 
 
-def search_diameter(tol=0.01):
-    table = build_diameter_table(load_database())
+def search_model(table, features, target, title, scale, unit, tol=0.01):
     configs = [{"features": f, "degree": d, "max_components": min(n_terms(len(f), d), MAX_COMPONENTS)}
-               for f in feature_subsets(DIAMETER_FEATURES) for d in DEGREES]
-    results = search_sweep(pls_sweep, configs, table, table[DIAMETER_TARGET], table.simulation)
+               for f, d in candidate_grid(features, DEGREES, MAX_TERMS)]
+    results = search_sweep(pls_sweep, configs, table, table[target], table.simulation)
     chosen = pick_simplest(results, ["n_features", "degree", "n_components"], tol)
-
-    show = results.drop(columns="max_components")
-    show[["RMSE", "MAE"]] *= 1000
-    print("Modelo A (diâmetro) | PLS | validação agrupada | RMSE e MAE em mm | 10 melhores de", len(results))
-    print(show.head(10).round(4).to_string())
-    print(f"\nEscolhido (mais simples até {tol:.0%} do melhor RMSE): {chosen.features} | grau {chosen.degree} | "
-          f"{chosen.n_components} componentes | RMSE {chosen.RMSE * 1000:.3f} mm | R² {chosen.R2:.4f}")
+    report(results, chosen, title, scale, unit, tol)
     return results, chosen
 
 
+def search_diameter(tol=0.01):
+    table = build_diameter_table(load_database())
+    return search_model(table, DIAMETER_FEATURES, DIAMETER_TARGET, "Modelo A (diâmetro) | PLS", 1000, "mm", tol)
+
+
+def search_velocity(tol=0.01):
+    table = build_velocity_table(load_database())
+    return search_model(table, VELOCITY_FEATURES, VELOCITY_TARGET, "Modelo B (velocidade) | PLS", 1, "log10(m/s)", tol)
+
+
 if __name__ == "__main__":
-    search_diameter()
+    import sys
+    (search_velocity if "velocity" in sys.argv[1:] else search_diameter)()
