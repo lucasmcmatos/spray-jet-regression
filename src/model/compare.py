@@ -13,7 +13,7 @@ CHOSEN = {
     "A": {
         "MLR": (build_mlr, ["D_in", "X"], {"degree": 10}),
         "PCR": (build_pcr, ["D_in", "X"], {"degree": 10, "n_components": 64}),
-        "PLS": (build_pls, ["D_in", "X", "X_over_D"], {"degree": 10, "n_components": 75}),
+        "PLS": (build_pls, ["D_in", "X"], {"degree": 10, "n_components": 58}),      # trocado de D_in+X+X_over_D: o X_over_D extrapolava no canto (d2_8, X = 90 mm)
     },
     "B": {
         "MLR": (build_mlr, ["D_in", "X", "Y"], {"degree": 6}),
