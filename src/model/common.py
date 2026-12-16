@@ -42,3 +42,29 @@ def pick_simplest(results, complexity_cols, tol=0.01):
     """Entre os candidatos com RMSE até tol (1%) acima do melhor, escolhe o mais simples (menos entradas, menor grau, ...)."""
     near_best = results[results.RMSE <= results.RMSE.min() * (1 + tol)]
     return near_best.sort_values(complexity_cols + ["RMSE"]).iloc[0]
+
+
+def search_sweep(sweep_fn, configs, X, y, groups, n_splits=N_SPLITS):
+    """Como `search`, mas para modelos em que k componentes são os k primeiros de um ajuste com mais componentes (PCR e PLS).
+
+    Em vez de ajustar um modelo por valor de k, ajusta uma vez por fold com o máximo de componentes e avalia por truncamento.
+    sweep_fn(X_train, y_train, X_test, **params) devolve uma matriz (n_test, max_k); a coluna k-1 é a predição com k componentes.
+    """
+    folds = list(GroupKFold(n_splits=n_splits).split(X, y, groups))             # mesmos folds do evaluate_grouped
+    rows = []
+    for config in configs:
+        features = config["features"]
+        params = {k: v for k, v in config.items() if k != "features"}
+        Xf = X[features]
+        fold_preds = [sweep_fn(Xf.iloc[train], y.iloc[train], Xf.iloc[test], **params) for train, test in folds]
+        for k in range(1, fold_preds[0].shape[1] + 1):
+            pred = np.empty(len(y))
+            for (_, test), fp in zip(folds, fold_preds):
+                pred[test] = fp[:, k - 1]                                       # predição com k componentes
+            fold_r2 = [r2_score(y.iloc[test], pred[test]) for _, test in folds]
+            rows.append({
+                "features": "+".join(features), "n_features": len(features), **params, "n_components": k,
+                "RMSE": np.sqrt(mean_squared_error(y, pred)), "MAE": mean_absolute_error(y, pred),
+                "R2": r2_score(y, pred), "R2_fold_std": np.std(fold_r2),
+            })
+    return pd.DataFrame(rows).sort_values("RMSE").reset_index(drop=True)
