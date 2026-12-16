@@ -65,6 +65,21 @@ def extrapolation_table(tables):
     return pd.DataFrame(rows)
 
 
+def error_by_y_band(table):
+    """Modelo B: erro por faixa de Y. As métricas agregadas são dominadas pela cauda lenta (Y >= 25 mm, 85% dos pontos)."""
+    bands = {"Y = 0 (eixo)": table.Y == 0, "Y = 6,1 mm": np.isclose(table.Y, 0.00612, atol=1e-4),
+             "12 <= Y < 25 mm": (table.Y > 0.012) & (table.Y < 0.025), "Y >= 25 mm": table.Y >= 0.025}
+    rows = []
+    for name, (build, features, params) in CHOSEN["B"].items():
+        pred, _ = grouped_predict(build(**params), table[features], table[VELOCITY_TARGET], table.simulation)
+        rel_error = np.abs(10 ** pred - table.Velocity) / table.Velocity
+        for band, mask in bands.items():
+            rows.append({"tipo": name, "faixa": band, "pontos": int(mask.sum()),
+                         "RMSE_log": np.sqrt(np.mean((pred - table[VELOCITY_TARGET])[mask] ** 2)),
+                         "erro_rel_mediano_%": 100 * np.median(rel_error[mask]), "erro_rel_p90_%": 100 * np.quantile(rel_error[mask], 0.9)})
+    return pd.DataFrame(rows)
+
+
 if __name__ == "__main__":
     database = load_database()
     tables = {"A": build_diameter_table(database), "B": build_velocity_table(database)}
@@ -74,3 +89,6 @@ if __name__ == "__main__":
     print(in_range_table(tables).round(4).to_string(index=False))
     print("\nExtrapolação (treina fora da faixa testada) | A: RMSE em mm | B: RMSE em log10(m/s)")
     print(extrapolation_table(tables).round(3).to_string(index=False))
+
+    print("\nModelo B por faixa de Y (validação agrupada): erro relativo da velocidade em m/s")
+    print(error_by_y_band(tables["B"]).round(3).to_string(index=False))

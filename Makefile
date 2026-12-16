@@ -1,6 +1,6 @@
 # Comandos do projeto (todos rodam pelo uv). Use: make <alvo>
 
-.PHONY: database test mlr pcr pls compare nested
+.PHONY: database test mlr pcr pls compare nested predict-example
 
 database:      ## Lê os CSVs brutos e gera data/processed/database.csv
 	uv run python -m src.data.create_database
@@ -22,3 +22,6 @@ compare:       ## Tabela comparativa e teste de extrapolação
 
 nested:        ## Validação aninhada (~4 min)
 	uv run python -m src.model.nested
+
+predict-example: ## Prediz em lote o exemplo de data/examples
+	uv run python -m src.model.predict --input data/examples/input_example.csv

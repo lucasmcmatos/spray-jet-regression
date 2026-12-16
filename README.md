@@ -40,10 +40,32 @@ Uso combinado: escolhe-se D e X, o Modelo A dá o diâmetro e portanto o raio, e
 - **Busca:** para cada modelo testam-se todos os subconjuntos de entradas, graus de 1 a 10 (com no máximo 500 termos) e, em PCR e PLS, o número de componentes. Entre os candidatos até 1% acima do melhor RMSE, fica o mais simples.
 - **Validação:** agrupada por simulação (`GroupKFold`, 6 folds). Pontos da mesma simulação são muito parecidos, e o uso real é prever um D que o modelo não viu. A validação aninhada reestima o grau e os componentes dentro de cada fold de treino, para medir o otimismo de escolher entre muitos candidatos (2,7 a 4,6% no diâmetro e 27 a 34% na velocidade).
 
+## Prever com os modelos
+
+`src/model/predict.py` ajusta os modelos escolhidos (MLR, PCR ou PLS) com as 36 simulações e prevê para novos pontos. As entradas são em **milímetros**: `D` (diâmetro do orifício), `X` (distância ao orifício) e, opcionalmente, `Y` (distância ao eixo). As saídas são o diâmetro e o raio do jato em mm e a velocidade em m/s.
+
+```bash
+# um ponto (sem --model: PLS para o diâmetro e PCR para a velocidade)
+uv run python -m src.model.predict --D 5.0 --X 40 --Y 10
+
+# escolhendo o modelo (o mesmo nos dois) ou cada um separadamente
+uv run python -m src.model.predict --D 5.0 --X 40 --Y 10 --model MLR
+uv run python -m src.model.predict --D 5.0 --X 40 --Y 10 --diameter-model PCR --velocity-model PLS
+
+# só o diâmetro (sem Y)
+uv run python -m src.model.predict --D 6 --X 50.5
+
+# lote: CSV com as colunas D_mm, X_mm e (opcional) Y_mm
+uv run python -m src.model.predict --input data/examples/input_example.csv --output predicoes.csv
+```
+
+Colunas de saída: `diameter_mm`, `radius_mm`, `velocity_ms`, `inside_jet` (o ponto está dentro da largura prevista do jato), `velocity_reliability` e `status`. Pontos fora da faixa de validade (D de 2,8 a 9,8 mm, X de 0,5 a 90,5 mm, Y até 196 mm) **não são previstos**, e o motivo aparece em `status`. Em Python: `SprayJetPredictor(diameter_model="PLS", velocity_model="PCR").predict(dataframe)`.
+
 ## Limitações
 
 - **Faixa de validade:** D de 2,8 a 9,8 mm, X de 0,5 a 90,5 mm e Y até 0,20 m. Os polinômios de grau alto não extrapolam: ao deixar de fora parte da faixa de D, o erro explode.
 - **O "diâmetro" é uma largura do perfil de velocidade**, e não uma medida física do jato. A grade de Y tem passo fixo de cerca de 6,1 mm, maior que o raio do jato (1,4 a 4,9 mm), então só o ponto do eixo cai dentro dele. O resultado depende da fração do limiar (5%).
+- **O erro da velocidade depende da região.** As métricas agregadas são dominadas pela cauda lenta (Y ≥ 25 mm, 85% dos pontos), onde o erro relativo mediano é de 8 a 10%. Perto do eixo (Y < 25 mm), onde está o jato, o erro mediano é de 22% a 48%, porque o perfil cai de forma quase abrupta de 320 m/s para alguns m/s entre dois pontos da grade e o polinômio não reproduz essa quebra. A coluna `velocity_reliability` sinaliza isso.
 - A escolha das entradas não está dentro da validação aninhada, então resta um pouco de otimismo.
 
 ## Como rodar
@@ -59,7 +81,7 @@ uv run python -m src.model.compare       # tabela comparativa e teste de extrapo
 uv run python -m src.model.nested        # validação aninhada
 ```
 
-O `Makefile` traz os mesmos comandos como alvos (`make database`, `make test`, `make compare`, `make nested`).
+O `Makefile` traz os mesmos comandos como alvos (`make database`, `make test`, `make compare`, `make nested` e `make predict-example`).
 
 ## Estrutura
 
@@ -72,6 +94,8 @@ src/model/train_pcr.py          PCR
 src/model/train_pls.py          PLS
 src/model/compare.py            comparação e extrapolação
 src/model/nested.py             validação aninhada
+src/model/predict.py            predição de um ponto ou de um lote
+data/examples/input_example.csv entrada de exemplo para o lote
 notebooks/02-eda-spray-jet.ipynb  análise exploratória
 tests/                          testes (espelham src/)
 ```
