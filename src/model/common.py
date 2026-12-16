@@ -10,10 +10,15 @@ N_SPLITS = 6        # 36 simulações / 6 = 6 simulações em cada fold de teste
 MAX_TERMS = 500     # teto de termos do polinômio: candidatos maiores não entram na busca (custo e risco de decorar)
 
 
+def grouped_predict(model, X, y, groups, n_splits=N_SPLITS):
+    """Predições fora da amostra com validação agrupada por simulação. Devolve (predições, folds)."""
+    folds = list(GroupKFold(n_splits=n_splits).split(X, y, groups))         # sem embaralhar: o resultado é sempre o mesmo
+    return cross_val_predict(model, X, y, cv=folds), folds                  # cada ponto é predito por um modelo que não o viu
+
+
 def evaluate_grouped(model, X, y, groups, n_splits=N_SPLITS):
     """Validação cruzada agrupada por simulação: nenhuma simulação aparece ao mesmo tempo no treino e no teste."""
-    folds = list(GroupKFold(n_splits=n_splits).split(X, y, groups))         # sem embaralhar: o resultado é sempre o mesmo
-    pred = cross_val_predict(model, X, y, cv=folds)                         # cada ponto é predito por um modelo que não o viu
+    pred, folds = grouped_predict(model, X, y, groups, n_splits)
 
     fold_r2 = [r2_score(y.iloc[test], pred[test]) for _, test in folds]     # R² de cada fold, para ver a dispersão
     return {
