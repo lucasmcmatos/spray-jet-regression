@@ -34,13 +34,13 @@ def feature_subsets(features):
     return [list(c) for r in range(1, len(features) + 1) for c in combinations(features, r)]
 
 
-def search(build_model, candidates, X, y, groups):
+def search(build_model, candidates, X, y, groups, n_splits=N_SPLITS):
     """Avalia cada candidato (entradas + hiperparâmetros) com a validação agrupada. Devolve a tabela ordenada por RMSE."""
     rows = []
     for candidate in candidates:
         features = candidate["features"]
         params = {k: v for k, v in candidate.items() if k != "features"}    # o resto vai para o construtor do modelo
-        metrics = evaluate_grouped(build_model(**params), X[features], y, groups)
+        metrics = evaluate_grouped(build_model(**params), X[features], y, groups, n_splits)
         rows.append({"features": "+".join(features), "n_features": len(features), **params, **metrics})
     return pd.DataFrame(rows).sort_values("RMSE").reset_index(drop=True)
 
