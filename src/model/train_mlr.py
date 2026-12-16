@@ -1,13 +1,13 @@
-import pandas as pd
 from sklearn.linear_model import LinearRegression
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import PolynomialFeatures, StandardScaler
 
 from src.data.build_model_tables import load_database, build_diameter_table
-from src.model.common import evaluate_grouped
+from src.model.common import feature_subsets, search, pick_simplest
 
-DIAMETER_FEATURES = ["D_in", "X", "X_over_D"]
+DIAMETER_FEATURES = ["D_in", "X", "X_over_D"]       # entradas candidatas; a busca decide quais ficam
 DIAMETER_TARGET = "diameter"
+DEGREES = (1, 2, 3, 4)
 
 
 def build_mlr(degree):
@@ -18,20 +18,19 @@ def build_mlr(degree):
     )
 
 
-def run_diameter():
+def search_diameter(tol=0.01):
     table = build_diameter_table(load_database())
-    X, y, groups = table[DIAMETER_FEATURES], table[DIAMETER_TARGET], table.simulation
+    candidates = [{"features": f, "degree": d} for f in feature_subsets(DIAMETER_FEATURES) for d in DEGREES]
+    results = search(build_mlr, candidates, table, table[DIAMETER_TARGET], table.simulation)
+    chosen = pick_simplest(results, ["n_features", "degree"], tol)
 
-    results = {"baseline: só X": evaluate_grouped(make_pipeline(StandardScaler(), LinearRegression()), table[["X"]], y, groups)}
-    for degree in (1, 2, 3):
-        results[f"MLR grau {degree}"] = evaluate_grouped(build_mlr(degree), X, y, groups)
-
-    summary = pd.DataFrame(results).T
-    summary[["RMSE", "MAE"]] *= 1000                            # diâmetro em mm para leitura
-    print("Modelo A (diâmetro) | validação agrupada por simulação | RMSE e MAE em mm")
-    print(summary.round(4))
-    return summary
+    show = results.copy()
+    show[["RMSE", "MAE"]] *= 1000                               # diâmetro em mm para leitura
+    print("Modelo A (diâmetro) | MLR | validação agrupada | RMSE e MAE em mm | 10 melhores de", len(results))
+    print(show.head(10).round(4).to_string())
+    print(f"\nEscolhido (mais simples até {tol:.0%} do melhor RMSE): {chosen.features} | grau {chosen.degree} | RMSE {chosen.RMSE * 1000:.3f} mm | R² {chosen.R2:.4f}")
+    return results, chosen
 
 
 if __name__ == "__main__":
-    run_diameter()
+    search_diameter()
