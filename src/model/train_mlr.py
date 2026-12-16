@@ -39,6 +39,9 @@ def search_velocity(tol=0.01):
 
 
 if __name__ == "__main__":
-    search_diameter()
-    print()
-    search_velocity()
+    import sys
+    target = sys.argv[1] if len(sys.argv) > 1 else "all"          # diameter, velocity ou all
+    if target in ("diameter", "all"):
+        search_diameter()
+    if target in ("velocity", "all"):
+        search_velocity()
