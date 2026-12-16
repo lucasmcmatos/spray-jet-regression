@@ -7,7 +7,7 @@ from src.model.common import feature_subsets, search, pick_simplest
 
 DIAMETER_FEATURES = ["D_in", "X", "X_over_D"]       # entradas candidatas; a busca decide quais ficam
 DIAMETER_TARGET = "diameter"
-DEGREES = (1, 2, 3, 4)
+DEGREES = tuple(range(1, 11))
 
 
 def build_mlr(degree):
