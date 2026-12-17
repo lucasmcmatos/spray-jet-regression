@@ -2,6 +2,33 @@
 
 Modelos de regressão (MLR, PCR e PLS) que **preveem o diâmetro e a velocidade de um jato de spray** a partir de simulações CFD. O objetivo é acelerar o estudo do jato: dado o diâmetro do orifício e a posição de interesse, o modelo devolve o que a simulação calcularia, sem rodá-la.
 
+## Em resumo (para quem não é da área)
+
+- **O problema.** Engenheiros estudam jatos de spray (como os de injetores) com simulações de computador. Cada simulação é cara e demorada, e responde a uma única configuração.
+- **O que eu construí.** Uma ferramenta que recebe o tamanho do orifício e a posição de interesse e devolve, em segundos, **a largura do jato e a velocidade naquele ponto**, sem rodar uma simulação nova. Funciona para um ponto ou para uma planilha inteira.
+- **Quão bem funciona.**
+  - **Largura do jato:** erro típico de cerca de 0,4 mm em larguras de 8 a 41 mm, ou seja, em torno de 2%.
+  - **Velocidade:** na maior parte da região analisada, o erro típico fica perto de 10%. Perto do centro do jato, onde a velocidade muda de forma muito brusca, o erro sobe para 20% a 50%. Isso está medido, documentado e é sinalizado pela própria ferramenta.
+  - A ferramenta só responde dentro da faixa que foi estudada e **recusa** pedidos fora dela, em vez de dar um número sem garantia.
+- **O que o projeto demonstra.** Tirar um resultado útil de **pouquíssimos dados** (36 simulações), validar de um jeito que não engana, dizer com clareza onde o modelo funciona e onde não funciona, e entregar algo que outra pessoa consegue usar.
+
+## Como abordei o problema
+
+O ponto de partida era desfavorável: **poucos dados** (36 simulações e uma única variável de projeto), um alvo que não vinha pronto (não existia uma coluna "diâmetro do jato") e uma malha de medição mais grossa que o próprio jato. Com tão pouca informação, o risco principal não é escolher o modelo errado, e sim tirar conclusões falsas. A estratégia foi:
+
+1. **Diagnosticar antes de modelar.** Uma análise exploratória com perguntas definidas mostrou como a velocidade se comporta, onde os dados são confiáveis e onde não são (por exemplo, o efeito da borda do domínio simulado, que foi cortado).
+2. **Construir o que faltava, de forma reproduzível.** O diâmetro do jato foi definido a partir do perfil de velocidade, por uma regra explícita (onde a velocidade cai a 5% do valor no eixo). Isso substituiu uma marcação manual que era ruidosa e limitada pela grade.
+3. **Dividir o problema em duas etapas encadeadas.** Seguindo a orientação de usar um modelo por saída, propus dois modelos que trabalham em sequência:
+   - **Modelo A** (diâmetro e posição ao longo do jato → largura do jato): responde *até onde o jato vai* naquela posição.
+   - **Modelo B** (diâmetro, posição e distância ao eixo → velocidade): responde *com que velocidade o fluido passa* num ponto.
+   - Na prática, o Modelo A diz onde está a borda do jato, e o Modelo B dá a velocidade nos pontos escolhidos dentro dele.
+
+   Essa divisão vale a pena com poucos dados por três motivos. Cada saída tem a sua unidade natural (uma largura por corte, 360 exemplos, e uma velocidade por ponto, 11.880 exemplos), então nenhuma informação é repetida artificialmente. Cada modelo fica mais simples e é validado separadamente. E o resultado de cada etapa é interpretável.
+4. **Usar o conhecimento físico a favor do modelo.** A velocidade foi modelada em escala logarítmica, porque varia de milésimos a centenas de m/s. A distância foi medida também em "diâmetros do orifício", porque o núcleo do jato dura cerca de 10 diâmetros para qualquer tamanho de orifício.
+5. **Validar como no uso real.** Os modelos sempre foram testados em simulações inteiras que nunca tinham visto. Uma validação aninhada mediu o quanto a escolha dos ajustes inflava os números. Testes de extrapolação definiram a faixa em que o modelo é confiável.
+6. **Comparar os métodos em condições iguais.** MLR, PCR e PLS passaram pela mesma busca e pela mesma validação. Quando havia empate, prevalecia a configuração mais simples.
+7. **Entregar de forma utilizável e segura.** Um script de predição para um ponto ou um lote, que recusa entradas fora da faixa validada e avisa quando a resposta é menos confiável.
+
 ## Resumo dos resultados
 
 Validação aninhada e agrupada por simulação (a escolha do grau e do número de componentes é refeita dentro de cada fold de treino):
