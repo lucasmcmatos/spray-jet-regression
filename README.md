@@ -68,6 +68,69 @@ Colunas de saída: `diameter_mm`, `radius_mm`, `velocity_ms`, `inside_jet` (o po
 - **O erro da velocidade depende da região.** As métricas agregadas são dominadas pela cauda lenta (Y ≥ 25 mm, 85% dos pontos), onde o erro relativo mediano é de 8 a 10%. Perto do eixo (Y < 25 mm), onde está o jato, o erro mediano é de 22% a 48%, porque o perfil cai de forma quase abrupta de 320 m/s para alguns m/s entre dois pontos da grade e o polinômio não reproduz essa quebra. A coluna `velocity_reliability` sinaliza isso.
 - A escolha das entradas não está dentro da validação aninhada, então resta um pouco de otimismo.
 
+## Como usei IA neste projeto
+
+Usei IA em duas frentes complementares, as duas dentro de um processo que eu defini: **pesquisa** (entender o problema e a literatura) e **engenharia** (implementar, testar e validar). A IA acelerou as duas. **As decisões sobre os dados, a modelagem e o que seria afirmado continuaram comigo.**
+
+### Duas frentes: pesquisa e engenharia
+
+- **Pesquisa científica.** Usei um aplicativo de IA de desktop, com um projeto dedicado a este trabalho. Ali, combinei skills de pesquisa (*deep research* e *academic paper*) com conectores para bases científicas, como o arXiv. Com isso, levantei e li a literatura mais recente sobre o tema, comparei abordagens e trouxe para o projeto o embasamento de cada escolha de método. A pesquisa seguiu um roteiro: pergunta, busca nas bases, leitura e verificação das fontes, e síntese. Não foi uma conversa solta.
+- **Engenharia.** No editor, usei um assistente de código com IA como par de programação e de análise para construir o pipeline: parser, análise exploratória, modelos, validação e predição. Essa frente é a que está descrita em detalhe abaixo.
+
+As duas frentes se alimentaram uma da outra. A literatura orientou o que testar, e os resultados do código mostraram o que a literatura não cobria para este conjunto de dados.
+
+### O desafio
+
+Não era um problema de "muitos dados e um modelo potente". Era o contrário:
+
+- **Base pequena:** 36 simulações, com uma única variável de projeto (o diâmetro do orifício).
+- **Alvo que não existia pronto:** o diâmetro do jato não vinha nos dados. Ele precisou ser definido a partir dos perfis de velocidade.
+- **Grade grosseira:** o passo radial da malha exportada (6,1 mm) é maior que o raio do próprio jato (1,4 a 4,9 mm).
+- **Prazo curto.**
+
+Nesse cenário, o maior risco não é escolher o modelo errado. É **se enganar com métricas bonitas**. O processo foi desenhado para evitar isso.
+
+### Como estruturei o trabalho
+
+1. **Contexto persistente e explícito.** Mantive um arquivo de contexto do projeto com o objetivo, os dados, as regras de trabalho, as decisões tomadas (cada uma com motivo e evidência) e o que estava em aberto. O assistente o lia antes de agir, e ele era atualizado a cada etapa. No fim, virou o diário de decisões e a base do material do artigo.
+2. **Entender antes de agir.** Antes de qualquer código, o assistente precisava descrever com as próprias palavras o que entendeu e listar o que não sabia. Eu corrigia antes de começar.
+3. **Etapas pequenas com checkpoint.** O trabalho seguiu a ordem base de dados, análise exploratória, modelos e validação final, em blocos curtos. Em cada bloco, o código vinha com a explicação do que faz e por quê, e eu rodava e confirmava antes do próximo.
+4. **Itens em aberto são perguntas, não decisões.** O assistente propunha opções com evidência, e eu decidia. Alguns exemplos de decisões minhas: o limiar de 5% que define o diâmetro, o corte radial em 0,20 m, o teto de grau 10 e 500 termos na busca, a ordem MLR, PCR e PLS pedida pelo orientador, dispensar modelos extras e trocar as entradas do PLS depois da validação aninhada.
+5. **Aprendizado ativo.** Nas decisões sobre os dados e nos pontos centrais do método, eu explicava trechos do código antes de seguir, e o assistente corrigia o meu raciocínio quando necessário. Por exemplo: por que a ortogonalidade dos componentes permite avaliar todos os tamanhos de PCR com um único ajuste.
+6. **Crítica obrigatória.** A instrução era contra-argumentar antes de concordar e marcar como incerto o que não tivesse sido verificado rodando código.
+
+### Segurança e controle
+
+- **O versionamento ficou comigo.** O assistente não faz commit, push nem altera o histórico. Cada mudança passou pela minha revisão do diff antes do meu commit.
+- **Fatos verificados, não presumidos.** Comportamentos de biblioteca, contagens e números de resultado foram conferidos executando código, e não assumidos.
+- **Testes como rede de proteção.** São 25 testes, incluindo um que prova que a avaliação acelerada do PCR e do PLS dá exatamente o mesmo resultado que ajustar cada modelo direto.
+- **Sem vazamento de informação.** Pressão e velocidade locais nunca entram como entrada, porque são saídas da simulação.
+- **Escopo vigiado.** Numa checagem, o assistente rodou um modelo fora da ordem combinada. Ele mesmo relatou o desvio, o resultado foi descartado e uma regra explícita foi adicionada ao contexto para impedir a repetição.
+
+### Rigor que o processo trouxe
+
+Cada linha abaixo foi um problema levantado durante o trabalho, verificado com dados e transformado em decisão:
+
+| Achado | Evidência | Consequência |
+|---|---|---|
+| A grade é mais grossa que o jato | passo de 6,1 mm contra raio de 1,4 a 4,9 mm | o "diâmetro" foi definido e declarado como largura do perfil de velocidade |
+| O VIF alto era artefato de escala | VIF de até 18 caiu para 1,0 ao centralizar | centralização no pipeline; a justificativa de PCR e PLS foi revista |
+| Redundância exata entre entradas | D · (X/D) = X; posto 15 de 19 termos | a busca de entradas elimina a redundância |
+| Melhor grau na borda da grade | o erro continuava caindo no grau 4 | a busca foi estendida; o teste de extrapolação mostrou o erro explodindo (89 mm) |
+| Métricas otimistas pela seleção | a validação aninhada subiu o RMSE da velocidade de 27% a 34% | os números reportados são os aninhados |
+| Falha localizada num fold | PLS com +151% de erro num caso de canto (d2_8) | troca das entradas do PLS, depois aninhado refeito |
+| Métrica agregada escondendo erro | 22% a 48% de erro mediano perto do eixo, contra 8% a 10% na cauda | análise por região e aviso de confiabilidade no script de predição |
+| Faixa de validade | extrapolar em D quebra os polinômios | o script recusa pontos fora da faixa de treino |
+
+### Desempenho
+
+- A busca do PCR caiu de **8,5 minutos para 15 segundos**, avaliando todos os números de componentes com um único ajuste por fold. Um teste garante que o resultado não mudou.
+- Com isso, deu para testar dezenas de milhares de configurações (mais de 20 mil só no PCR da velocidade) e ainda rodar a validação aninhada, sem sacrificar o rigor por causa do prazo.
+
+### O que eu levo disso
+
+A IA acelera muito a implementação, os testes e a exploração de alternativas. O valor do projeto, porém, está no julgamento: o que medir, como validar com poucos dados, quando desconfiar de um número bom e o que declarar como limitação. Usei a IA para ampliar esse julgamento, e não para substituí-lo.
+
 ## Como rodar
 
 Requer Python 3.13 e [uv](https://docs.astral.sh/uv/).
